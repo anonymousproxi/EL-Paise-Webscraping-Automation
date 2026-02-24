@@ -1,65 +1,51 @@
-# import time
-# import os
-# import requests
-# from bs4 import BeautifulSoup
-# from browser import create_driver
+import time
+from threading import Thread
+from bs4 import BeautifulSoup
+from browser import create_driver
+from parallel_scraper import scrape_single_article
 
-# def scrape_single_article(link, index, results):
 
-#     print(f"[Thread {index}] Starting...")
+def run_parallel_scraper():
 
-#     driver = create_driver()
-#     driver.get(link)
+    print("PARALLEL MODE ENABLED")
 
-#     time.sleep(5)
+    driver = create_driver()
+    driver.get("https://elpais.com/opinion/")
+    time.sleep(5)
 
-#     soup = BeautifulSoup(driver.page_source, "html.parser")
+    # accept cookies for link collection
+    try:
+        driver.find_element("id", "didomi-notice-agree-button").click()
+    except:
+        pass
 
-#     # TITLE
-#     title = soup.find("h1").text.strip()
+    time.sleep(3)
 
-#     # CONTENT
-#     paragraphs = soup.find_all("p")
-#     content = " ".join([p.text.strip() for p in paragraphs])
+    soup = BeautifulSoup(driver.page_source, "html.parser")
 
-#     print(f"[Thread {index}] Title extracted")
+    links = []
+    articles = soup.select("article h2 a")
 
-#     # IMAGE
-#     figure = soup.find("figure")
-#     image_name = "N/A"
+    for a in articles[:5]:
+        link = a["href"]
+        if link.startswith("/"):
+            link = "https://elpais.com" + link
+        links.append(link)
 
-#     if figure:
-#         img_tag = figure.find("img")
+    driver.quit()
 
-#         if img_tag and img_tag.get("srcset"):
+    # parallel execution
+    threads = []
+    results = [None] * 5
 
-#             srcset = img_tag.get("srcset")
-#             highest = srcset.split(",")[-1].strip().split(" ")[0]
+    for i, link in enumerate(links):
+        t = Thread(target=scrape_single_article, args=(link, i, results))
+        t.start()
+        threads.append(t)
 
-#             image_name = f"article_{index}.jpg"
-#             save_image(highest, image_name)
+    for t in threads:
+        t.join()
 
-#     driver.quit()
+    print("All 5 threads finished")
 
-#     # store result
-#     results[index] = (title, content, image_name)
-
-#     print(f"[Thread {index}] Completed")
-#     def save_image(url, filename):
-
-#         os.makedirs("images", exist_ok=True)
-
-#     headers = {
-#         "User-Agent": "Mozilla/5.0",
-#         "Referer": "https://elpais.com/"
-#     }
-
-#     try:
-#         response = requests.get(url, headers=headers, timeout=30)
-
-#         if response.status_code == 200:
-#             with open(f"images/{filename}", "wb") as f:
-#                 f.write(response.content)
-#             print("Saved image:", filename)
-#     except:
-#         print("Image failed")   
+    return results
